@@ -1,8 +1,6 @@
-import { Role } from 'src/common/types/user.types';
-
 export interface IAuthUserPayload {
     id: string;
-    role: Role;
+    permissions?: string[];
 }
 
 export interface IRequestWithUser extends Request {

@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+    ApiBearerAuth,
     ApiBody,
     ApiConsumes,
     ApiOkResponse,
@@ -19,7 +20,6 @@ import {
 } from '@nestjs/swagger';
 
 import { UserAuthService, UploadedAvatarFile } from '../services/user.auth.service';
-import { UserAndAdmin } from 'src/common/decorators/auth-roles.decorator';
 import { MessageKey } from 'src/common/decorators/message.decorator';
 import { AuthUser } from 'src/common/decorators/auth-user.decorator';
 import { PublicRoute } from 'src/common/decorators/public.decorator';
@@ -33,7 +33,7 @@ import { UserUpdateDto } from '../dtos/user.update.dto';
 export class UserAuthController {
     constructor(private readonly userAuthService: UserAuthService) {}
 
-    @UserAndAdmin()
+    @ApiBearerAuth('accessToken')
     @Get('profile')
     @MessageKey('user.success.get', UserResponseDto)
     @ApiOperation({
@@ -48,7 +48,7 @@ export class UserAuthController {
         return this.userAuthService.getUserProfile(userId);
     }
 
-    @UserAndAdmin()
+    @ApiBearerAuth('accessToken')
     @Put('profile')
     @MessageKey('user.success.update', UserResponseDto)
     @ApiOperation({
@@ -66,7 +66,7 @@ export class UserAuthController {
         return this.userAuthService.updateUserProfile(userId, updateDto);
     }
 
-    @UserAndAdmin()
+    @ApiBearerAuth('accessToken')
     @Post('profile/avatar')
     @MessageKey('Cập nhật ảnh đại diện thành công', UserResponseDto)
     @UseInterceptors(

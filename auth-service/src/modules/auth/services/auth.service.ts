@@ -25,7 +25,6 @@ import { UserRegisteredEvent } from '../events/user-registered.event';
 import { IAuthPayload, ITokenResponse, TokenType } from '../interfaces/auth.interface';
 import { UserAuthService } from 'src/modules/user/services/user.auth.service';
 import { RoleService } from 'src/modules/role/services/role.service';
-import { PERMISSION } from 'src/modules/role/constants/role.constants';
 import { MailerService } from './mailer.service';
 import { RABBITMQ_CLIENT } from '../constants/auth.constants';
 
@@ -61,18 +60,11 @@ export class AuthService {
     }
 
     private async resolveUserPermissions(user: any): Promise<string[]> {
-        let permissions: string[] = [];
-        if (this.roleService) {
-            if (user.role_ids && user.role_ids.length > 0) {
-                permissions = await this.roleService.getPermissionsByRoleIds(user.role_ids);
-            } else if (user.role !== 'ADMIN') {
-                permissions = await this.roleService.getPermissionsByRoleCode('member');
-            }
+        if (!this.roleService) return [];
+        if (user.role_ids && user.role_ids.length > 0) {
+            return this.roleService.getPermissionsByRoleIds(user.role_ids);
         }
-        if (user.role === 'ADMIN' && !permissions.includes(PERMISSION.SUPER_ADMIN)) {
-            permissions.unshift(PERMISSION.SUPER_ADMIN);
-        }
-        return permissions;
+        return this.roleService.getPermissionsByRoleCode('user');
     }
 
     async verifyToken(accessToken: string): Promise<any> {
@@ -114,16 +106,25 @@ export class AuthService {
     async generateTokens(user: IAuthPayload): Promise<ITokenResponse> {
         const [accessToken, refreshToken] = await Promise.all([
             this.jwtService.signAsync(
-                { id: user.id, role: user.role, permissions: user.permissions || [], tokenType: TokenType.ACCESS_TOKEN },
+                { id: user.id, permissions: user.permissions || [], tokenType: TokenType.ACCESS_TOKEN },
                 { secret: this.accessTokenSecret, expiresIn: this.accessTokenExp },
             ),
             this.jwtService.signAsync(
-                { id: user.id, role: user.role, tokenType: TokenType.REFRESH_TOKEN },
+                { id: user.id, tokenType: TokenType.REFRESH_TOKEN },
                 { secret: this.refreshTokenSecret, expiresIn: this.refreshTokenExp },
             ),
         ]);
 
         return { accessToken, refreshToken };
+    }
+
+    async refreshTokens(userId: string): Promise<ITokenResponse> {
+        const user = await this.userAuthService.getUserProfile(userId);
+        if (!user) {
+            throw new UnauthorizedException('Tài khoản không tồn tại hoặc đã bị vô hiệu hóa');
+        }
+        const permissions = await this.resolveUserPermissions(user);
+        return this.generateTokens({ id: user.id, permissions });
     }
 
     async login(data: AuthLoginDto): Promise<AuthResponseDto> {
@@ -140,7 +141,7 @@ export class AuthService {
         }
 
         const permissions = await this.resolveUserPermissions(user);
-        const tokens = await this.generateTokens({ id: user.id, role: user.role, permissions });
+        const tokens = await this.generateTokens({ id: user.id, permissions });
 
         return { ...tokens, user: { ...user, permissions } };
     }
@@ -170,7 +171,7 @@ export class AuthService {
             password: hashedPassword,
         });
 
-        if (!createdUser?.id || !createdUser?.role) {
+        if (!createdUser?.id) {
             throw new Error('Failed to create user');
         }
 
@@ -190,7 +191,6 @@ export class AuthService {
         const permissions = await this.resolveUserPermissions(createdUser);
         const tokens = await this.generateTokens({
             id: createdUser.id,
-            role: createdUser.role,
             permissions,
         });
 

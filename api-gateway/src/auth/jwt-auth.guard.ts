@@ -27,6 +27,7 @@ export class JwtAuthGuard implements CanActivate, OnModuleDestroy {
     { method: 'GET', path: '/api/auth/refresh' },
     { method: 'POST', path: '/api/auth/forgot-password' },
     { method: 'POST', path: '/api/auth/reset-password' },
+    { method: 'GET', path: '/api/projects/invitations/preview' },
     { method: 'GET', path: '/api/health' },
     { method: 'GET', path: '/health' },
     { method: 'GET', path: '/' },
@@ -113,9 +114,6 @@ export class JwtAuthGuard implements CanActivate, OnModuleDestroy {
       }
       if (userData.name) {
         request.headers['x-user-name'] = encodeURIComponent(userData.name);
-      }
-      if (userData.role) {
-        request.headers['x-user-role'] = userData.role;
       }
       if (userData.permissions) {
         request.headers['x-user-permissions'] =

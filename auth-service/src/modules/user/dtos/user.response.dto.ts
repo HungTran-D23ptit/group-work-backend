@@ -1,5 +1,5 @@
 import { ApiHideProperty, ApiProperty } from '@nestjs/swagger';
-import { User, Role } from 'src/common/types/user.types';
+import { User } from 'src/common/types/user.types';
 import { Exclude } from 'class-transformer';
 
 export class UserResponseDto implements User {
@@ -47,12 +47,6 @@ export class UserResponseDto implements User {
         description: 'Email verification status',
     })
     isVerified: boolean;
-
-    @ApiProperty({
-        description: 'User role in the system',
-        enum: ['USER', 'ADMIN'],
-    })
-    role: Role;
 
     @ApiProperty({
         description: 'Role IDs assigned to the user',

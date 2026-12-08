@@ -41,13 +41,12 @@ export class AuthJwtAccessStrategy extends PassportStrategy(Strategy, 'jwt-acces
             throw new UnauthorizedException('Invalid token type');
         }
 
-        if (!payload.id || !payload.role) {
+        if (!payload.id) {
             throw new UnauthorizedException('Invalid token structure');
         }
 
         return {
             id: payload.id,
-            role: payload.role,
             permissions: payload.permissions || [],
             tokenType: payload.tokenType,
         };

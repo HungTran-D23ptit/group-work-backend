@@ -33,10 +33,6 @@ export class PermissionsGuard implements CanActivate {
             throw new ForbiddenException('Bạn không có quyền truy cập chức năng này');
         }
 
-        if (user.role === 'ADMIN') {
-            return true;
-        }
-
         const userPermissions: string[] = user.permissions || [];
 
         if (userPermissions.includes(PERMISSION.SUPER_ADMIN)) {

@@ -6,6 +6,7 @@ import {
   Headers,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ResponseMessage } from '../common/response-message.decorator';
@@ -21,6 +22,22 @@ import { ProjectInvitationsService } from './project-invitations.service';
 export class ProjectInvitationsController {
   constructor(private readonly invitations: ProjectInvitationsService) {}
 
+  @Get('invitations/preview')
+  @ResponseMessage('Lấy thông tin lời mời tham gia dự án thành công')
+  @ApiOperation({ summary: 'Xem trước thông tin lời mời theo liên kết' })
+  previewInvitation(@Query('token') token: string | undefined) {
+    return this.invitations.previewInvitation(token);
+  }
+
+  @Get('invitations/me')
+  @ResponseMessage('Lấy danh sách lời mời đang chờ thành công')
+  @ApiOperation({ summary: 'Lấy danh sách lời mời tham gia dự án đang chờ của tài khoản hiện tại' })
+  listMyPendingInvitations(
+    @Headers('authorization') authorization: string | undefined,
+  ) {
+    return this.invitations.listMyPendingInvitations(authorization);
+  }
+
   @Post('invitations/accept')
   @ResponseMessage('Chấp nhận lời mời tham gia dự án thành công')
   @ApiOperation({ summary: 'Xác nhận chấp nhận lời mời tham gia dự án qua token' })
@@ -29,6 +46,16 @@ export class ProjectInvitationsController {
     @Body() dto: AcceptInvitationDto,
   ) {
     return this.invitations.acceptInvitation(authorization, dto);
+  }
+
+  @Post('invitations/:invitationId/decline')
+  @ResponseMessage('Đã từ chối lời mời tham gia dự án')
+  @ApiOperation({ summary: 'Từ chối lời mời tham gia dự án' })
+  declineInvitation(
+    @Param('invitationId') invitationId: string,
+    @Headers('authorization') authorization: string | undefined,
+  ) {
+    return this.invitations.declineInvitation(invitationId, authorization);
   }
 
   @Post(':projectId/invitations')

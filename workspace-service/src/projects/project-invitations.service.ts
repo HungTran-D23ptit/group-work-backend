@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   GoneException,
@@ -102,6 +103,8 @@ export class ProjectInvitationsService {
       projectRoleId: assignedRole._id,
       token,
       invitedBy: user.id,
+      inviterName: user.name || null,
+      inviterEmail: user.email || null,
       status: 'PENDING',
       expiresAt,
       acceptedAt: null,
@@ -113,6 +116,8 @@ export class ProjectInvitationsService {
       role: assignedRole.name,
       token,
       expiresAt,
+      inviterName: user.name,
+      inviterEmail: user.email,
     });
 
     return {
@@ -135,6 +140,183 @@ export class ProjectInvitationsService {
       .exec();
   }
 
+  async previewInvitation(token: string | undefined) {
+    const cleanToken = (token || '').trim();
+    if (!cleanToken) {
+      throw new BadRequestException('Thiếu mã lời mời');
+    }
+
+    const invitation = await this.invitationModel
+      .findOne({ token: cleanToken })
+      .exec();
+    if (!invitation) {
+      throw new NotFoundException('Lời mời không tồn tại hoặc liên kết không hợp lệ');
+    }
+
+    if (
+      invitation.status === 'PENDING' &&
+      invitation.expiresAt.getTime() < Date.now()
+    ) {
+      invitation.status = 'EXPIRED';
+      await invitation.save();
+    }
+
+    const project = await this.projectModel
+      .findOne({ _id: invitation.projectId, deletedAt: null })
+      .lean()
+      .exec();
+
+    const roleName = await this.resolveInvitationRoleName(
+      invitation.projectId,
+      invitation.projectRoleId,
+      invitation.role,
+    );
+
+    return {
+      projectName: project?.name || 'Dự án đã bị xóa',
+      projectStatus: project?.status || 'DELETED',
+      roleName,
+      invitedEmail: invitation.email,
+      inviterName: invitation.inviterName || null,
+      status: invitation.status,
+      expiresAt: invitation.expiresAt,
+    };
+  }
+
+  async listMyPendingInvitations(authorization: string | undefined) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    const normalizedEmail = (user.email || '').toLowerCase().trim();
+    if (!normalizedEmail) {
+      return [];
+    }
+
+    await this.invitationModel
+      .updateMany(
+        {
+          email: normalizedEmail,
+          status: 'PENDING',
+          expiresAt: { $lt: new Date() },
+        },
+        { $set: { status: 'EXPIRED' } },
+      )
+      .exec();
+
+    const invitations = await this.invitationModel
+      .find({
+        email: normalizedEmail,
+        status: 'PENDING',
+      })
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+
+    if (invitations.length === 0) {
+      return [];
+    }
+
+    const projectIds = invitations.map((inv) => inv.projectId);
+    const projects = await this.projectModel
+      .find({ _id: { $in: projectIds }, deletedAt: null, status: { $ne: 'CLOSED' } })
+      .lean()
+      .exec();
+    const projectMap = new Map(projects.map((p) => [p._id.toString(), p]));
+
+    const results = [];
+    for (const inv of invitations) {
+      const project = projectMap.get(inv.projectId.toString());
+      if (!project) continue;
+      const roleName = await this.resolveInvitationRoleName(
+        inv.projectId,
+        inv.projectRoleId,
+        inv.role,
+      );
+      results.push({
+        _id: inv._id.toString(),
+        projectId: inv.projectId.toString(),
+        projectName: project.name,
+        projectIdentifier: project.identifier,
+        email: inv.email,
+        role: inv.role,
+        roleName,
+        inviterName: inv.inviterName || null,
+        inviterEmail: inv.inviterEmail || null,
+        token: inv.token,
+        status: inv.status,
+        expiresAt: inv.expiresAt,
+      });
+    }
+
+    return results;
+  }
+
+  async declineInvitation(
+    invitationId: string,
+    authorization: string | undefined,
+  ) {
+    const user = await this.authClient.verifyBearerToken(authorization);
+    if (!Types.ObjectId.isValid(invitationId)) {
+      throw new NotFoundException('Không tìm thấy lời mời');
+    }
+    const invitation = await this.invitationModel
+      .findOne({ _id: new Types.ObjectId(invitationId) })
+      .exec();
+    if (!invitation) {
+      throw new NotFoundException('Không tìm thấy lời mời');
+    }
+
+    const normalizedEmail = (user.email || '').toLowerCase().trim();
+    if (!normalizedEmail || invitation.email !== normalizedEmail) {
+      throw new ForbiddenException(
+        'Bạn chỉ có thể từ chối lời mời gửi tới email của mình',
+      );
+    }
+
+    if (invitation.status === 'ACCEPTED') {
+      throw new ConflictException('Lời mời này đã được chấp nhận trước đó');
+    }
+    if (invitation.status === 'REVOKED') {
+      throw new ConflictException('Lời mời này đã bị thu hồi');
+    }
+    if (invitation.status === 'DECLINED') {
+      return { declined: true, invitationId };
+    }
+    if (
+      invitation.status === 'EXPIRED' ||
+      invitation.expiresAt.getTime() < Date.now()
+    ) {
+      if (invitation.status !== 'EXPIRED') {
+        invitation.status = 'EXPIRED';
+        await invitation.save();
+      }
+      throw new GoneException('Lời mời đã hết hạn');
+    }
+
+    invitation.status = 'DECLINED';
+    await invitation.save();
+    return { declined: true, invitationId };
+  }
+
+  private async resolveInvitationRoleName(
+    projectId: Types.ObjectId,
+    projectRoleId: Types.ObjectId | null | undefined,
+    fallbackRole: 'MEMBER' | 'VIEWER',
+  ): Promise<string> {
+    const fallbackLabel =
+      fallbackRole === 'VIEWER' ? 'Người xem (Viewer)' : 'Thành viên (Member)';
+    try {
+      const resolved = await this.projectRoles.resolveRoleForAssignment(
+        projectId,
+        {
+          projectRoleId: projectRoleId?.toString(),
+          role: fallbackRole,
+        },
+      );
+      return resolved?.name || fallbackLabel;
+    } catch {
+      return fallbackLabel;
+    }
+  }
+
   async acceptInvitation(
     authorization: string | undefined,
     dto: AcceptInvitationDto,
@@ -149,6 +331,9 @@ export class ProjectInvitationsService {
 
     if (invitation.status === 'REVOKED') {
       throw new ConflictException('Lời mời này đã bị thu hồi');
+    }
+    if (invitation.status === 'DECLINED') {
+      throw new ConflictException('Lời mời này đã bị từ chối');
     }
     if (invitation.status === 'ACCEPTED') {
       throw new ConflictException('Lời mời này đã được chấp nhận trước đó');
@@ -166,7 +351,7 @@ export class ProjectInvitationsService {
 
     if (user.email && invitation.email !== user.email.toLowerCase()) {
       throw new ForbiddenException(
-        'Lời mời này được gửi cho địa chỉ email khác với tài khoản đang đăng nhập',
+        `Lời mời này dành cho email ${invitation.email}, hiện bạn đang đăng nhập bằng ${user.email}. Vui lòng đăng xuất và đăng nhập hoặc đăng ký bằng đúng email được mời.`,
       );
     }
 
@@ -247,15 +432,25 @@ export class ProjectInvitationsService {
 
     invitation.token = uuidv4();
     invitation.status = 'PENDING';
+    invitation.inviterName = user.name || invitation.inviterName || null;
+    invitation.inviterEmail = user.email || invitation.inviterEmail || null;
     invitation.expiresAt = new Date(Date.now() + 72 * 3600 * 1000);
     await invitation.save();
+
+    const roleLabel = await this.resolveInvitationRoleName(
+      oid,
+      invitation.projectRoleId,
+      invitation.role,
+    );
 
     const emailSent = await this.mailService.sendProjectInvitation({
       to: invitation.email,
       projectName: project.name,
-      role: invitation.role,
+      role: roleLabel,
       token: invitation.token,
       expiresAt: invitation.expiresAt,
+      inviterName: user.name,
+      inviterEmail: user.email,
     });
 
     return {

@@ -49,11 +49,10 @@ export class AuthClient {
         if (user.tokenType !== 'AccessToken') {
           throw new UnauthorizedException('An access token is required');
         }
-        if (typeof user.id !== 'string' || !user.id.trim() ||
-            typeof user.role !== 'string' || !user.role.trim()) {
+        if (typeof user.id !== 'string' || !user.id.trim()) {
           throw new ServiceUnavailableException('Invalid authentication service identity');
         }
-        return Object.freeze({ id: user.id, accountRole: user.role });
+        return Object.freeze({ id: user.id });
       } catch (error: unknown) {
         if (error instanceof UnauthorizedException || error instanceof ServiceUnavailableException) throw error;
         if (attempt === 1) throw new ServiceUnavailableException('Authentication service is unavailable');

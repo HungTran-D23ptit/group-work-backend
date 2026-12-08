@@ -3,17 +3,17 @@ import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateRoleDto {
-    @ApiProperty({ example: 'Quản lý dự án' })
+    @ApiProperty({ example: 'Điều phối hệ thống' })
     @IsString()
     @IsNotEmpty()
     name!: string;
 
-    @ApiPropertyOptional({ example: 'project-manager' })
+    @ApiPropertyOptional({ example: 'support-admin' })
     @IsString()
     @IsOptional()
     code?: string;
 
-    @ApiPropertyOptional({ example: 'Quản lý toàn diện các dự án và bảng công việc' })
+    @ApiPropertyOptional({ example: 'Hỗ trợ quản lý tài khoản người dùng trên hệ thống' })
     @IsString()
     @IsOptional()
     description?: string;
@@ -35,17 +35,17 @@ export class CreateRoleDto {
 }
 
 export class UpdateRoleDto {
-    @ApiPropertyOptional({ example: 'Quản lý dự án' })
+    @ApiPropertyOptional({ example: 'Điều phối hệ thống' })
     @IsString()
     @IsOptional()
     name?: string;
 
-    @ApiPropertyOptional({ example: 'project-manager' })
+    @ApiPropertyOptional({ example: 'support-admin' })
     @IsString()
     @IsOptional()
     code?: string;
 
-    @ApiPropertyOptional({ example: 'Quản lý toàn diện các dự án và bảng công việc' })
+    @ApiPropertyOptional({ example: 'Hỗ trợ quản lý tài khoản người dùng trên hệ thống' })
     @IsString()
     @IsOptional()
     description?: string;

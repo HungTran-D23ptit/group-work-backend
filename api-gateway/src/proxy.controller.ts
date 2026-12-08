@@ -143,9 +143,6 @@ export class ProxyController {
     if (req.headers['x-user-name']) {
       headers['x-user-name'] = req.headers['x-user-name'] as string;
     }
-    if (req.headers['x-user-role']) {
-      headers['x-user-role'] = req.headers['x-user-role'] as string;
-    }
     if (req.headers['x-user-permissions']) {
       headers['x-user-permissions'] = req.headers['x-user-permissions'] as string;
     }

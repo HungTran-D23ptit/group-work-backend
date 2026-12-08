@@ -416,8 +416,9 @@ export class ProjectRolesService {
       throw new ConflictException(`Mã vai trò "${code}" đã tồn tại trong dự án này`);
     }
 
-    const baseRole: 'MEMBER' | 'VIEWER' =
-      dto.baseRole || (this.hasWritePermission(permissions) ? 'MEMBER' : 'VIEWER');
+    const baseRole: 'MEMBER' | 'VIEWER' = this.hasWritePermission(permissions)
+      ? 'MEMBER'
+      : 'VIEWER';
 
     const created = await this.roleModel.create({
       projectId: oid,
@@ -471,15 +472,22 @@ export class ProjectRolesService {
     }
     if (dto.permissions !== undefined) {
       roleDoc.permissions = await this.validatePermissions(dto.permissions);
-    }
-    if (dto.baseRole !== undefined && !roleDoc.isSystem) {
-      roleDoc.baseRole = dto.baseRole;
-      await this.memberModel
-        .updateMany(
-          { projectId: oid, projectRoleId: roleDoc._id, deletedAt: null },
-          { $set: { role: dto.baseRole } },
+      if (!roleDoc.isSystem) {
+        const derivedBaseRole: 'MEMBER' | 'VIEWER' = this.hasWritePermission(
+          roleDoc.permissions,
         )
-        .exec();
+          ? 'MEMBER'
+          : 'VIEWER';
+        if (roleDoc.baseRole !== derivedBaseRole) {
+          roleDoc.baseRole = derivedBaseRole;
+          await this.memberModel
+            .updateMany(
+              { projectId: oid, projectRoleId: roleDoc._id, deletedAt: null },
+              { $set: { role: derivedBaseRole } },
+            )
+            .exec();
+        }
+      }
     }
 
     await roleDoc.save();

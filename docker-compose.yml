@@ -65,6 +65,7 @@ services:
       - MAIL_USERNAME=${MAIL_USERNAME:-}
       - MAIL_PASSWORD=${MAIL_PASSWORD:-}
       - MAIL_FROM=${MAIL_FROM:-no-reply@ptit.edu.vn}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
       - GRPC_URL=0.0.0.0:50051
       - GRPC_PACKAGE=auth
     depends_on:
@@ -128,6 +129,7 @@ services:
       - MAIL_USERNAME=${MAIL_USERNAME:-}
       - MAIL_PASSWORD=${MAIL_PASSWORD:-}
       - MAIL_FROM=${MAIL_FROM:-no-reply@ptit.edu.vn}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
     depends_on:
       mongodb:
         condition: service_healthy

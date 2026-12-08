@@ -2,7 +2,6 @@ import { Body, Controller, Get, Headers, Post, UnauthorizedException, UseGuards 
 import { ApiBearerAuth, ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
 import { AuthUser } from 'src/common/decorators/auth-user.decorator';
-import { UserAndAdmin } from 'src/common/decorators/auth-roles.decorator';
 import { MessageKey } from 'src/common/decorators/message.decorator';
 import { PublicRoute } from 'src/common/decorators/public.decorator';
 import { AuthJwtRefreshGuard } from 'src/common/guards/jwt.refresh.guard';
@@ -84,7 +83,7 @@ export class AuthPublicController {
         type: SwaggerResponse(AuthRefreshResponseDto),
     })
     refreshTokens(@AuthUser() user: IAuthPayload): Promise<AuthRefreshResponseDto> {
-        return this.authService.generateTokens(user);
+        return this.authService.refreshTokens(user.id);
     }
 
     @PublicRoute()
@@ -158,7 +157,7 @@ export class AuthPublicController {
         return this.authService.resetPassword(payload);
     }
 
-    @UserAndAdmin()
+    @ApiBearerAuth('accessToken')
     @Post('change-password')
     @MessageKey('Đổi mật khẩu thành công')
     @ApiOperation({

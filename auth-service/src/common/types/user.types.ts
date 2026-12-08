@@ -1,5 +1,3 @@
-export type Role = 'USER' | 'ADMIN';
-
 export interface User {
     id: string;
     email: string;
@@ -9,7 +7,6 @@ export interface User {
     phoneNumber: string | null;
     avatar: string | null;
     isVerified: boolean;
-    role: Role;
     role_ids?: string[];
     permissions?: string[];
     password: string;

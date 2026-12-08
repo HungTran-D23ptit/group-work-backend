@@ -23,13 +23,12 @@ export class AuthJwtRefreshStrategy extends PassportStrategy(Strategy, 'jwt-refr
             throw new UnauthorizedException('Invalid token type');
         }
 
-        if (!payload.id || !payload.role) {
+        if (!payload.id) {
             throw new UnauthorizedException('Invalid token structure');
         }
 
         return {
             id: payload.id,
-            role: payload.role,
             tokenType: payload.tokenType,
         };
     }

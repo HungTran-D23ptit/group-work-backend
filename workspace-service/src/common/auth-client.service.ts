@@ -10,7 +10,6 @@ export interface VerifiedUser {
   id: string;
   email: string;
   name: string;
-  role: string;
 }
 
 interface AuthVerifyPayload {
@@ -21,7 +20,6 @@ interface AuthVerifyPayload {
     name?: string;
     firstName?: string;
     lastName?: string;
-    role?: string;
   };
 }
 
@@ -107,7 +105,6 @@ export class AuthClientService {
       id: user.id,
       email: (user.email || '').toLowerCase().trim(),
       name: resolvedName,
-      role: user.role || 'USER',
     };
   }
 }

@@ -2,15 +2,11 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
     IsArray,
     IsEmail,
-    IsEnum,
     IsNotEmpty,
     IsOptional,
     IsString,
     MinLength,
 } from 'class-validator';
-import { Role } from 'src/common/types/user.types';
-
-const RoleValues = ['USER', 'ADMIN'] as const;
 
 export class UserAdminCreateDto {
     @ApiProperty({ example: 'user@ptit.edu.vn' })
@@ -42,11 +38,6 @@ export class UserAdminCreateDto {
     @IsOptional()
     @IsString()
     phoneNumber?: string;
-
-    @ApiPropertyOptional({ enum: RoleValues, default: 'USER' })
-    @IsOptional()
-    @IsEnum(RoleValues)
-    role?: Role;
 
     @ApiPropertyOptional({ type: [String], example: [] })
     @IsOptional()
@@ -86,11 +77,6 @@ export class UserAdminUpdateDto {
     @IsOptional()
     @IsString()
     phoneNumber?: string;
-
-    @ApiPropertyOptional({ enum: RoleValues })
-    @IsOptional()
-    @IsEnum(RoleValues)
-    role?: Role;
 
     @ApiPropertyOptional({ type: [String], example: [] })
     @IsOptional()

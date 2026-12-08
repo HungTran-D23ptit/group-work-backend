@@ -3,7 +3,12 @@ import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { ProjectRole } from './project-member.schema';
 
 export type ProjectInvitationDocument = HydratedDocument<ProjectInvitationEntity>;
-export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+export type InvitationStatus =
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'DECLINED'
+  | 'REVOKED'
+  | 'EXPIRED';
 
 @Schema({
   collection: 'project_invitations',
@@ -28,7 +33,18 @@ export class ProjectInvitationEntity {
   @Prop({ required: true })
   invitedBy!: string;
 
-  @Prop({ type: String, enum: ['PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED'], default: 'PENDING', index: true })
+  @Prop({ type: String, default: null })
+  inviterName!: string | null;
+
+  @Prop({ type: String, default: null })
+  inviterEmail!: string | null;
+
+  @Prop({
+    type: String,
+    enum: ['PENDING', 'ACCEPTED', 'DECLINED', 'REVOKED', 'EXPIRED'],
+    default: 'PENDING',
+    index: true,
+  })
   status!: InvitationStatus;
 
   @Prop({ type: Date, required: true, index: true })

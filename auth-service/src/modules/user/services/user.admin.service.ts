@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 
 import { UserListDto } from '../dtos/user-list.dto';
 import { UserAdminCreateDto, UserAdminUpdateDto } from '../dtos/user.admin.dto';
@@ -6,6 +6,7 @@ import { DatabaseService } from 'src/common/services/database.service';
 import { HashService } from 'src/common/services/hash.service';
 import { UserResponseDto } from '../dtos/user.response.dto';
 import { QueryBuilderService } from 'src/common/services/query-builder.service';
+import { RoleService } from 'src/modules/role/services/role.service';
 
 @Injectable()
 export class UserAdminService {
@@ -13,6 +14,7 @@ export class UserAdminService {
         private readonly databaseService: DatabaseService,
         private readonly queryBuilder: QueryBuilderService,
         private readonly hashService: HashService,
+        @Optional() private readonly roleService?: RoleService,
     ) {}
 
     async listUsers(listDto: UserListDto) {
@@ -38,14 +40,21 @@ export class UserAdminService {
             lastName = parts.slice(1).join(' ');
         }
 
+        let roleIds = dto.role_ids || [];
+        if (roleIds.length === 0 && this.roleService) {
+            const defaultRole = await this.roleService.findRoleByCode('user');
+            if (defaultRole?._id) {
+                roleIds = [defaultRole._id.toString()];
+            }
+        }
+
         const hashedPassword = this.hashService.createHash(dto.password);
         const created = await this.databaseService.userRepository.create({
             email: dto.email,
             firstName,
             lastName,
             phoneNumber: dto.phoneNumber ?? null,
-            role: dto.role || 'USER',
-            role_ids: dto.role_ids || [],
+            role_ids: roleIds,
             password: hashedPassword,
             isVerified: true,
         });
@@ -71,7 +80,6 @@ export class UserAdminService {
 
         if (dto.email !== undefined) updateData.email = dto.email;
         if (dto.phoneNumber !== undefined) updateData.phoneNumber = dto.phoneNumber || null;
-        if (dto.role !== undefined) updateData.role = dto.role;
         if (dto.role_ids !== undefined) updateData.role_ids = dto.role_ids;
         if (dto.password && dto.password.trim()) {
             updateData.password = this.hashService.createHash(dto.password.trim());

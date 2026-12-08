@@ -35,7 +35,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                     phoneNumber: data.phoneNumber ?? null,
                     avatar: data.avatar ?? null,
                     isVerified: data.isVerified ?? true,
-                    role: data.role ?? 'USER',
                     role_ids: (data.role_ids ?? [])
                         .filter((id) => Types.ObjectId.isValid(id))
                         .map((id) => new Types.ObjectId(id)),
@@ -51,7 +50,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 if (data.phoneNumber !== undefined) updatePayload.phoneNumber = data.phoneNumber;
                 if (data.avatar !== undefined) updatePayload.avatar = data.avatar;
                 if (data.isVerified !== undefined) updatePayload.isVerified = data.isVerified;
-                if (data.role !== undefined) updatePayload.role = data.role;
                 if (data.role_ids !== undefined) {
                     updatePayload.role_ids = data.role_ids
                         .filter((rid) => Types.ObjectId.isValid(rid))
@@ -123,7 +121,6 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             phoneNumber: doc.phoneNumber ?? null,
             avatar: doc.avatar ?? null,
             isVerified: doc.isVerified,
-            role: doc.role,
             role_ids: roleIds,
             password: doc.password,
             createdAt: doc.createdAt,
@@ -154,26 +151,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
                 firstName: 'Quản trị viên',
                 lastName: 'PTIT',
                 password: this.hashService.createHash('Admin123@'),
-                role: 'ADMIN',
                 isVerified: true,
                 avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb',
             });
             this.logger.log(`Seeded default admin user: ${adminEmail}`);
-        }
-
-        const memberEmail = 'member@ptit.edu.vn';
-        const existingMember = await this._userRepository.findByEmail(memberEmail);
-        if (!existingMember) {
-            await this._userRepository.create({
-                email: memberEmail,
-                firstName: 'Thành viên',
-                lastName: 'PTIT',
-                password: this.hashService.createHash('Member123@'),
-                role: 'USER',
-                isVerified: true,
-                avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d',
-            });
-            this.logger.log(`Seeded default member user: ${memberEmail}`);
         }
     }
 

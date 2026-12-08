@@ -11,7 +11,6 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from 'src/common/services/database.service';
 import { RoleService } from 'src/modules/role/services/role.service';
-import { PERMISSION } from 'src/modules/role/constants/role.constants';
 import { UserResponseDto } from '../dtos/user.response.dto';
 
 export interface UploadedAvatarFile {
@@ -52,12 +51,9 @@ export class UserAuthService {
         if (this.roleService) {
             if (user.role_ids && user.role_ids.length > 0) {
                 permissions = await this.roleService.getPermissionsByRoleIds(user.role_ids);
-            } else if (user.role !== 'ADMIN') {
-                permissions = await this.roleService.getPermissionsByRoleCode('member');
+            } else {
+                permissions = await this.roleService.getPermissionsByRoleCode('user');
             }
-        }
-        if (user.role === 'ADMIN' && !permissions.includes(PERMISSION.SUPER_ADMIN)) {
-            permissions.unshift(PERMISSION.SUPER_ADMIN);
         }
         return {
             ...user,
@@ -157,9 +153,9 @@ export class UserAuthService {
     async createUser(data: Partial<UserResponseDto>): Promise<UserResponseDto> {
         let roleIds = data.role_ids || [];
         if (roleIds.length === 0 && this.roleService) {
-            const memberRole = await this.roleService.findRoleByCode('member');
-            if (memberRole?._id) {
-                roleIds = [memberRole._id.toString()];
+            const defaultRole = await this.roleService.findRoleByCode('user');
+            if (defaultRole?._id) {
+                roleIds = [defaultRole._id.toString()];
             }
         }
         return this.databaseService.userRepository.create({
@@ -169,7 +165,6 @@ export class UserAuthService {
             phoneNumber: data.phoneNumber,
             avatar: data.avatar,
             password: data.password,
-            role: data.role || 'USER',
             role_ids: roleIds,
         }) as Promise<UserResponseDto>;
     }

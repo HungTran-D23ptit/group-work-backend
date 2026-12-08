@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RoleEntity, RoleSchema } from './schemas/role.schema';
+import { UserEntity, UserSchema } from '../user/schemas/user.schema';
 import { PermissionEntity, PermissionSchema } from './schemas/permission.schema';
 import { PermissionGroupEntity, PermissionGroupSchema } from './schemas/permission-group.schema';
 import { PermissionTypeEntity, PermissionTypeSchema } from './schemas/permission-type.schema';
@@ -17,6 +18,7 @@ import { PermissionAdminController } from './controllers/permission.admin.contro
             { name: PermissionEntity.name, schema: PermissionSchema },
             { name: PermissionGroupEntity.name, schema: PermissionGroupSchema },
             { name: PermissionTypeEntity.name, schema: PermissionTypeSchema },
+            { name: UserEntity.name, schema: UserSchema },
         ]),
     ],
     controllers: [RoleAdminController, PermissionAdminController],
