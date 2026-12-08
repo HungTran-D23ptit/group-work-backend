@@ -38,6 +38,7 @@ export interface ReviewRuleInput {
   access: ProjectAccessContext;
   decision: TaskResultDecision;
   reason: string | null;
+  allowSelfApproval?: boolean;
 }
 
 export interface ApprovalRuleInput {
@@ -114,10 +115,15 @@ export function assertSubmissionAllowed(input: SubmissionRuleInput): void {
 }
 
 export function assertReviewAllowed(input: ReviewRuleInput): void {
-  if (input.access.role !== ProjectRole.OWNER) {
-    throw new ForbiddenException('Only a project Owner can review results');
+  const hasReviewPermission =
+    input.access.role === ProjectRole.OWNER ||
+    Boolean(input.access.permissions?.includes('result.review'));
+  if (!hasReviewPermission) {
+    throw new ForbiddenException(
+      'Only a project Owner or a member with result.review permission can review results',
+    );
   }
-  if (input.submittedBy === input.access.userId) {
+  if (input.submittedBy === input.access.userId && !input.allowSelfApproval) {
     throw new ForbiddenException('You cannot review your own task result');
   }
   if (input.status !== TaskResultStatus.PENDING) {

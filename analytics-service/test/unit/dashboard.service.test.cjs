@@ -10,24 +10,15 @@ test('dashboard counts each task once while tracking the two kinds of lateness',
   const tasks = [
     { _id: 'overdue', status: 'REVIEW', dueDate: deadline, assigneeIds: ['a', 'a', 'b'], assigneeId: 'a' },
     { _id: 'late', status: 'COMPLETED', dueDate: deadline, completedAt: dueNow, assigneeId: 'replacement', completedByUserId: 'a' },
-    { _id: 'on-time', status: 'DONE', dueDate: deadline, completedAt: deadline, completedResult: { submittedBy: 'b' } },
+    { _id: 'on-time', status: 'DONE', dueDate: deadline, completedAt: deadline, completedByUserId: 'b' },
     { _id: 'due-now', status: 'IN_PROGRESS', dueDate: dueNow },
     { _id: 'no-deadline' },
     { _id: 'no-completion-date', status: 'DONE', dueDate: deadline, assigneeId: 'unverified' },
   ];
   const service = new DashboardService({
-    db: {
-      collection(name) {
-        assert.equal(name, 'tasks');
-        return {
-          aggregate(pipeline) {
-            assert.deepEqual(pipeline[0], {
-              $match: { projectId: { $in: ['project-a'] }, deletedAt: null },
-            });
-            return tasks;
-          },
-        };
-      },
+    async getProjectTasks(projectId) {
+      assert.equal(projectId, 'project-a');
+      return tasks;
     },
   });
 
@@ -46,18 +37,22 @@ test('dashboard counts each task once while tracking the two kinds of lateness',
   assert.deepEqual(stats.tasksByMember, [
     { userId: 'a', total: 2, done: 1, overdue: 1, completedLate: 1 },
     { userId: 'b', total: 2, done: 1, overdue: 1, completedLate: 0 },
+    { userId: 'unverified', total: 1, done: 1, overdue: 0, completedLate: 0 },
   ]);
 });
 
-test('DashboardModule integrates with CommonModule (AuthenticationGuard + ProjectMembershipGuard + named work connection)', async () => {
+test('DashboardModule integrates with CommonModule (AuthenticationGuard + ProjectMembershipGuard + WorkClient)', async () => {
   require('reflect-metadata');
   const { createServer } = require('node:http');
-  const { Global, Module } = require('@nestjs/common');
+  const { AxiosError } = require('axios');
+  const { HttpService } = require('@nestjs/axios');
+  const { Module } = require('@nestjs/common');
   const { NestFactory } = require('@nestjs/core');
-  const { getConnectionToken } = require('@nestjs/mongoose');
 
   const origAuthUrl = process.env.AUTH_SERVICE_URL;
   const origWorkspaceUrl = process.env.WORKSPACE_SERVICE_URL;
+  const origBoardUrl = process.env.BOARD_SERVICE_URL;
+  const origInternalToken = process.env.INTERNAL_SERVICE_TOKEN;
   const origMongoUri = process.env.MONGO_URI;
 
   const authServer = createServer((req, res) => {
@@ -73,21 +68,12 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
     );
   });
 
-  const workspaceServer = createServer((req, res) => {
-    if (req.url === '/projects/project-ok/members/me?requireExistingProject=true') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ data: { userId: 'user-1', role: 'MEMBER' } }));
-      return;
-    }
-    res.writeHead(403, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ message: 'Forbidden' }));
-  });
-
   await new Promise((r) => authServer.listen(0, '127.0.0.1', r));
-  await new Promise((r) => workspaceServer.listen(0, '127.0.0.1', r));
 
   process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${authServer.address().port}`;
-  process.env.WORKSPACE_SERVICE_URL = `http://127.0.0.1:${workspaceServer.address().port}`;
+  process.env.WORKSPACE_SERVICE_URL = 'http://workspace.test';
+  process.env.BOARD_SERVICE_URL = 'http://board.test';
+  process.env.INTERNAL_SERVICE_TOKEN = 'test-internal-token';
   process.env.MONGO_URI = 'mongodb://localhost:27017/groupwork_analytics_test';
 
   let app;
@@ -95,41 +81,63 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
     const { CommonModule } = require('../../dist/common/common.module');
     const { DashboardModule } = require('../../dist/modules/dashboard/dashboard.module');
 
-    const mockWorkConnection = {
-      db: {
-        collection(name) {
-          assert.equal(name, 'tasks');
-          return {
-            aggregate() {
-              return [
-                {
-                  _id: 't1',
-                  title: 'Task 1',
-                  status: 'DONE',
-                  dueDate: new Date('2026-11-30T10:00:00Z'),
-                  completedAt: new Date('2026-11-30T09:00:00Z'),
-                  assigneeId: 'user-1',
-                },
-              ];
-            },
-          };
-        },
-      },
-    };
-
-    class MockWorkDbModule {}
-    Global()(MockWorkDbModule);
-    Module({
-      providers: [{ provide: getConnectionToken('work'), useValue: mockWorkConnection }],
-      exports: [getConnectionToken('work')],
-    })(MockWorkDbModule);
-
     class DashboardHttpTestModule {}
     Module({
-      imports: [CommonModule, MockWorkDbModule, DashboardModule],
+      imports: [CommonModule, DashboardModule],
     })(DashboardHttpTestModule);
 
     app = await NestFactory.create(DashboardHttpTestModule, { logger: false });
+    const httpService = app.get(HttpService);
+    const readHeader = (headers, name) => {
+      if (!headers) return undefined;
+      if (typeof headers.get === 'function') return headers.get(name);
+      const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === name.toLowerCase());
+      return entry ? entry[1] : undefined;
+    };
+    httpService.axiosRef.defaults.adapter = async (config) => {
+      if (config.url === 'http://workspace.test/projects/project-ok/members/me?requireExistingProject=true') {
+        assert.equal(readHeader(config.headers, 'authorization'), 'Bearer member-token');
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: { data: { userId: 'user-1', role: 'MEMBER' } },
+        };
+      }
+      if (typeof config.url === 'string' && config.url.startsWith('http://workspace.test/')) {
+        throw new AxiosError('Forbidden', AxiosError.ERR_BAD_REQUEST, config, null, {
+          status: 403,
+          statusText: 'Forbidden',
+          headers: {},
+          config,
+          data: { message: 'Forbidden' },
+        });
+      }
+      if (config.url === 'http://board.test/internal/projects/project-ok/tasks') {
+        assert.equal(readHeader(config.headers, 'x-internal-token'), 'test-internal-token');
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+          data: {
+            data: [
+              {
+                _id: 't1',
+                title: 'Task 1',
+                status: 'DONE',
+                dueDate: '2026-11-30T10:00:00.000Z',
+                completedAt: '2026-11-30T09:00:00.000Z',
+                assigneeId: 'user-1',
+              },
+            ],
+          },
+        };
+      }
+      throw new Error(`Unexpected upstream request: ${config.url}`);
+    };
+
     await app.listen(0, '127.0.0.1');
     const baseUrl = await app.getUrl();
 
@@ -157,7 +165,8 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
       const ok = await fetch(`${baseUrl}/analytics/projects/project-ok/dashboard`, { headers });
       assert.equal(ok.status, 200);
       const body = await ok.json();
-      assert.equal(body.statusCode, 200);
+      assert.equal(body.status, 200);
+      assert.equal(body.success, true);
       assert.equal(body.data.projectId, 'project-ok');
       assert.equal(body.data.totalTasks, 1);
       assert.equal(body.data.completionRate, 100);
@@ -166,13 +175,15 @@ test('DashboardModule integrates with CommonModule (AuthenticationGuard + Projec
   } finally {
     if (app) await app.close();
     authServer.closeAllConnections();
-    workspaceServer.closeAllConnections();
     await new Promise((r) => authServer.close(r));
-    await new Promise((r) => workspaceServer.close(r));
     if (origAuthUrl === undefined) delete process.env.AUTH_SERVICE_URL;
     else process.env.AUTH_SERVICE_URL = origAuthUrl;
     if (origWorkspaceUrl === undefined) delete process.env.WORKSPACE_SERVICE_URL;
     else process.env.WORKSPACE_SERVICE_URL = origWorkspaceUrl;
+    if (origBoardUrl === undefined) delete process.env.BOARD_SERVICE_URL;
+    else process.env.BOARD_SERVICE_URL = origBoardUrl;
+    if (origInternalToken === undefined) delete process.env.INTERNAL_SERVICE_TOKEN;
+    else process.env.INTERNAL_SERVICE_TOKEN = origInternalToken;
     if (origMongoUri === undefined) delete process.env.MONGO_URI;
     else process.env.MONGO_URI = origMongoUri;
   }

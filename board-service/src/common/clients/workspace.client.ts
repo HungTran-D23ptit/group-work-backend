@@ -24,6 +24,8 @@ export type EvidencePolicyMode =
 export interface EvidencePolicy {
   mode: EvidencePolicyMode;
   supplementDeadlineHours?: number;
+  requireOwnerApproval?: boolean;
+  allowSelfApproval?: boolean;
 }
 
 interface MembershipResponse {
@@ -41,6 +43,8 @@ interface ProjectMembersResponse {
 interface EvidencePolicyResponse {
   mode?: unknown;
   supplementDeadlineHours?: unknown;
+  requireOwnerApproval?: unknown;
+  allowSelfApproval?: unknown;
 }
 
 interface WorkspaceProjectsResponse {
@@ -164,6 +168,14 @@ export class WorkspaceClient {
       supplementDeadlineHours: policy.supplementDeadlineHours as
         | number
         | undefined,
+      requireOwnerApproval:
+        typeof policy.requireOwnerApproval === 'boolean'
+          ? policy.requireOwnerApproval
+          : true,
+      allowSelfApproval:
+        typeof policy.allowSelfApproval === 'boolean'
+          ? policy.allowSelfApproval
+          : false,
     };
   }
 

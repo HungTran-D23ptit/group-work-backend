@@ -125,22 +125,25 @@ export class TaskResultsController {
       attempt: response.attempt,
       decision: response.review?.decision ?? null,
     }),
-    notify: ({ response }) => ({
-      recipientIds: [response.submittedBy],
-      type: 'TASK_RESULT_REVIEWED',
-      title:
-        response.status === TaskResultStatus.APPROVED
-          ? 'Your task result was approved'
-          : 'Changes were requested on your task result',
-      target: { type: 'TASK_RESULT', id: response.id, taskId: response.taskId },
-    }),
+    notify: ({ response, actorId }) =>
+      response.submittedBy !== actorId
+        ? {
+            recipientIds: [response.submittedBy],
+            type: 'TASK_RESULT_REVIEWED',
+            title:
+              response.status === TaskResultStatus.APPROVED
+                ? 'Your task result was approved'
+                : 'Changes were requested on your task result',
+            target: { type: 'TASK_RESULT', id: response.id, taskId: response.taskId },
+          }
+        : null,
   })
   @ApiOperation({
     summary: 'Approve a task result as Done or request changes',
     description:
-      'Owner only; reviewers cannot review their own result. Requesting changes requires a reason.',
+      'Requires Owner role or result.review permission; self-review is allowed only when allowSelfApproval is enabled. Requesting changes requires a reason.',
   })
-  @ApiResponse({ status: 403, description: 'Not an Owner, or reviewing own result' })
+  @ApiResponse({ status: 403, description: 'Missing review permission, or self-review is disabled by project policy' })
   @ApiResponse({ status: 409, description: 'Already reviewed, or approval preconditions not met' })
   review(
     @Param('projectId') projectId: string,

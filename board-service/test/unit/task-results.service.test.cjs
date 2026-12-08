@@ -5,9 +5,13 @@ const {
   ConflictException,
   ForbiddenException,
 } = require('@nestjs/common');
+const { of } = require('rxjs');
 const {
   ProjectRole,
 } = require('../../dist/common/access/project-access.types');
+const {
+  WorkspaceClient,
+} = require('../../dist/common/clients/workspace.client');
 const {
   TaskResultDecision,
   TaskResultStatus,
@@ -117,7 +121,7 @@ test('evidence from another task or withdrawn evidence is rejected', () => {
   );
 });
 
-test('owners cannot review their own result and must give a reason for changes', () => {
+test('owners cannot review their own result by default and must give a reason for changes', () => {
   const review = {
     status: TaskResultStatus.PENDING,
     submittedBy: 'owner-1',
@@ -126,6 +130,12 @@ test('owners cannot review their own result and must give a reason for changes',
     reason: null,
   };
   assert.throws(() => assertReviewAllowed(review), ForbiddenException);
+  assert.doesNotThrow(() =>
+    assertReviewAllowed({
+      ...review,
+      allowSelfApproval: true,
+    }),
+  );
   assert.throws(
     () =>
       assertReviewAllowed({
@@ -144,6 +154,69 @@ test('owners cannot review their own result and must give a reason for changes',
       }),
     ConflictException,
   );
+});
+
+test('members with result.review permission can review others, while members without it are rejected', () => {
+  const reviewer = {
+    ...member,
+    userId: 'reviewer-1',
+    permissions: ['result.review'],
+  };
+  assert.doesNotThrow(() =>
+    assertReviewAllowed({
+      status: TaskResultStatus.PENDING,
+      submittedBy: 'owner-1',
+      access: reviewer,
+      decision: TaskResultDecision.APPROVED,
+      reason: null,
+      allowSelfApproval: false,
+    }),
+  );
+  assert.throws(
+    () =>
+      assertReviewAllowed({
+        status: TaskResultStatus.PENDING,
+        submittedBy: 'reviewer-1',
+        access: reviewer,
+        decision: TaskResultDecision.APPROVED,
+        reason: null,
+        allowSelfApproval: false,
+      }),
+    ForbiddenException,
+  );
+  assert.throws(
+    () =>
+      assertReviewAllowed({
+        status: TaskResultStatus.PENDING,
+        submittedBy: 'owner-1',
+        access: { ...member, permissions: ['result.submit'] },
+        decision: TaskResultDecision.APPROVED,
+        reason: null,
+      }),
+    ForbiddenException,
+  );
+});
+
+test('WorkspaceClient.getEvidencePolicy preserves requireOwnerApproval and allowSelfApproval flags', async () => {
+  const client = new WorkspaceClient({
+    get: () =>
+      of({
+        data: {
+          data: {
+            mode: 'OPTIONAL',
+            requireOwnerApproval: false,
+            allowSelfApproval: true,
+          },
+        },
+      }),
+  });
+  const policy = await client.getEvidencePolicy('project-1', 'Bearer test');
+  assert.deepEqual(policy, {
+    mode: 'OPTIONAL',
+    supplementDeadlineHours: undefined,
+    requireOwnerApproval: false,
+    allowSelfApproval: true,
+  });
 });
 
 test('approval under the before-approval policy needs every evidence approved', () => {
@@ -209,4 +282,58 @@ test('review status and completion credit are saved in one task transaction', as
   );
   assert.equal(reviewed.status, TaskResultStatus.APPROVED);
   assert.equal(reviewed.task.columnId, 'done');
+});
+
+test('TaskResultReviewService reads allowSelfApproval from workspace policy for owner self-review', async () => {
+  const makeService = (allowSelfApproval) => {
+    const result = {
+      _id: 'result-self',
+      id: 'result-self',
+      status: TaskResultStatus.PENDING,
+      submittedBy: 'owner-1',
+      evidencePolicy: 'OPTIONAL',
+      evidence: [],
+    };
+    const resultModel = {
+      findOneAndUpdate: () => ({
+        exec: async () => ({ ...result, status: TaskResultStatus.APPROVED }),
+      }),
+    };
+    const recordService = { getResult: async () => result, toResponse: (value) => value };
+    const store = {
+      transaction: async (_projectId, run) => run({}),
+      get: async () => ({ _id: 'task-1', projectId: 'project-1', status: 'REVIEW' }),
+      blockedBy: async () => [],
+      change: async (_project, task, change) => ({ ...task, ...change.fields }),
+    };
+    const kanban = { forStatus: async () => ({ columnId: 'done', position: 1024 }) };
+    const workspaceClient = {
+      getEvidencePolicy: async (projectId, auth) => {
+        assert.equal(projectId, 'project-1');
+        assert.equal(auth, 'Bearer test');
+        return { mode: 'OPTIONAL', requireOwnerApproval: true, allowSelfApproval };
+      },
+    };
+    return new TaskResultReviewService(
+      resultModel,
+      recordService,
+      store,
+      { findByIds: async () => [] },
+      kanban,
+      undefined,
+      workspaceClient,
+    );
+  };
+
+  await assert.rejects(
+    makeService(false).review(
+      'project-1', 'task-1', 'result-self', { decision: TaskResultDecision.APPROVED }, owner,
+    ),
+    ForbiddenException,
+  );
+
+  const approved = await makeService(true).review(
+    'project-1', 'task-1', 'result-self', { decision: TaskResultDecision.APPROVED }, owner,
+  );
+  assert.equal(approved.status, TaskResultStatus.APPROVED);
 });

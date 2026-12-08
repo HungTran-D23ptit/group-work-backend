@@ -1,7 +1,8 @@
-﻿import { ConflictException, Injectable, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ProjectAccessContext } from '../../../common/access/project-access.types';
+import { WorkspaceClient } from '../../../common/clients/workspace.client';
 import { idToString } from '../../../common/utils/id-filter';
 import { EvidenceRecordService } from '../../requirements-evidence/services/evidence-record.service';
 import { KanbanStore } from '../../kanban/kanban.store';
@@ -37,6 +38,7 @@ export class TaskResultReviewService {
     private readonly evidenceRecords: EvidenceRecordService,
     private readonly kanban: KanbanStore,
     @Optional() private readonly unblockNotifier?: TaskUnblockNotifier,
+    @Optional() private readonly workspaceClient?: WorkspaceClient,
   ) {}
 
   async review(
@@ -48,6 +50,13 @@ export class TaskResultReviewService {
   ): Promise<TaskResultResponse> {
     const reason = dto.reason?.trim() || null;
     const approved = dto.decision === TaskResultDecision.APPROVED;
+    const policy = this.workspaceClient
+      ? await this.workspaceClient.getEvidencePolicy(
+          projectId,
+          access.authorization,
+        )
+      : null;
+    const allowSelfApproval = Boolean(policy?.allowSelfApproval);
     const response = await this.store.transaction(projectId, async (session) => {
       const task = await this.store.get(projectId, taskId, session);
       if (dto.placement) this.store.assertVersion(task, dto.placement.version);
@@ -64,6 +73,7 @@ export class TaskResultReviewService {
         access,
         decision: dto.decision,
         reason,
+        allowSelfApproval,
       });
       if (!['REVIEW', 'IN_REVIEW'].includes(taskStatus(task.status))) {
         throw new ConflictException('This task is no longer in review');
