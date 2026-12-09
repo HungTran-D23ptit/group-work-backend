@@ -186,10 +186,13 @@ export class RequirementEvidenceService {
     dto: RequirementAcceptanceDto,
     access: ProjectAccessContext,
   ): Promise<{ requirementId: string; status: 'ACCEPTED'; acceptedAt: Date }> {
-    this.evidenceRecordService.assertOwnerOrMember(access);
-    if (access.role !== ProjectRole.OWNER) {
+    // Acceptance follows the dynamic "requirement.manage" permission granted by the Owner.
+    const canManage =
+      access.role === ProjectRole.OWNER ||
+      (access.permissions ?? []).includes('requirement.manage');
+    if (!canManage) {
       throw new ForbiddenException(
-        'Only a project Owner can confirm a requirement',
+        'You do not have permission to confirm this requirement',
       );
     }
     await this.projectResourceService.assertRequirementInProject(

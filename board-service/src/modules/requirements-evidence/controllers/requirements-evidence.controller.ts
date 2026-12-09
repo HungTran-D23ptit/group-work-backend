@@ -202,7 +202,7 @@ export class RequirementsEvidenceController {
   @ApiOperation({
     summary: 'Confirm that a requirement has been met',
     description:
-      'This explicit Owner action does not change the linked task status.',
+      'Requires the requirement.manage permission (Owner by default). Does not change the linked task status.',
   })
   acceptRequirement(
     @Param('projectId') projectId: string,
