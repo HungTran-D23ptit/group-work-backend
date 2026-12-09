@@ -1,0 +1,458 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PTIT Groupwork - Auth & RBAC Service API",
+    "description": "Authentication, session revocation, user management, and CIE-standard RBAC (Roles & Permissions) microservice.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:9101",
+      "description": "Direct Auth Service (Docker host port)"
+    },
+    {
+      "url": "http://localhost:3000/api",
+      "description": "Via API Gateway"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ApiErrorResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "integer", "example": 400 },
+          "statusCode": { "type": "integer", "example": 400 },
+          "success": { "type": "boolean", "example": false },
+          "message": { "type": "string", "example": "Dữ liệu không hợp lệ" },
+          "detail": { "type": "object", "nullable": true }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "admin@ptit.edu.vn" },
+          "password": { "type": "string", "minLength": 8, "example": "Admin123@" }
+        }
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "user@ptit.edu.vn" },
+          "password": { "type": "string", "minLength": 8, "example": "Password123@" },
+          "name": { "type": "string", "example": "Nguyễn Văn A" },
+          "firstName": { "type": "string", "example": "Nguyễn" },
+          "lastName": { "type": "string", "example": "Văn A" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "name": { "type": "string" },
+          "firstName": { "type": "string" },
+          "lastName": { "type": "string" },
+          "phoneNumber": { "type": "string", "nullable": true },
+          "avatar": { "type": "string", "nullable": true },
+          "role": { "type": "string", "enum": ["USER", "ADMIN"] },
+          "role_ids": { "type": "array", "items": { "type": "string" } },
+          "permissions": { "type": "array", "items": { "type": "string" } },
+          "isVerified": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Role": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string" },
+          "name": { "type": "string", "example": "Quản lý dự án" },
+          "code": { "type": "string", "example": "project-manager" },
+          "description": { "type": "string" },
+          "can_edit": { "type": "boolean" },
+          "can_delete": { "type": "boolean" },
+          "permission_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "CreateRoleRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "example": "Trưởng nhóm kỹ thuật" },
+          "code": { "type": "string", "example": "tech-lead" },
+          "description": { "type": "string" },
+          "can_edit": { "type": "boolean", "default": true },
+          "can_delete": { "type": "boolean", "default": true },
+          "permission_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "AdminUserPayload": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "example": "Trần Thị B" },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 6 },
+          "phoneNumber": { "type": "string" },
+          "role": { "type": "string", "enum": ["USER", "ADMIN"] },
+          "role_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "responses": {
+          "200": { "description": "Service and database are healthy" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Đăng nhập tài khoản",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Đăng nhập thành công, trả về accessToken, refreshToken và user kèm permissions" },
+          "400": { "description": "Dữ liệu đầu vào không hợp lệ", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiErrorResponse" } } } },
+          "401": { "description": "Tài khoản hoặc mật khẩu không chính xác", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiErrorResponse" } } } }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Đăng ký tài khoản mới",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/SignupRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Đăng ký thành công và tự động gán vai trò member mặc định" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "409": { "description": "Email này đã được đăng ký tài khoản" }
+        }
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Đăng ký tài khoản mới (alias)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/SignupRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Đăng ký thành công" },
+          "409": { "description": "Email đã tồn tại" }
+        }
+      }
+    },
+    "/auth/verify": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Xác thực JWT access token và kiểm tra danh sách thu hồi trên Redis",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Token hợp lệ, trả về thông tin người dùng và quyền" },
+          "401": { "description": "Token không hợp lệ hoặc đã bị thu hồi" }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Cấp mới accessToken và refreshToken",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Làm mới token thành công" },
+          "401": { "description": "Refresh token không hợp lệ" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Đăng xuất và đưa accessToken vào Redis blocklist",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Thu hồi phiên đăng nhập thành công" },
+          "401": { "description": "Thiếu access token" }
+        }
+      }
+    },
+    "/auth/revoke": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Thu hồi phiên đăng nhập hiện tại",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Thu hồi token thành công" },
+          "401": { "description": "Thiếu access token" }
+        }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Yêu cầu mã OTP đặt lại mật khẩu",
+        "responses": {
+          "201": { "description": "Gửi OTP thành công" },
+          "404": { "description": "Không tìm thấy tài khoản" }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Đặt lại mật khẩu mới bằng mã OTP",
+        "responses": {
+          "201": { "description": "Đặt lại mật khẩu thành công" },
+          "400": { "description": "Mã OTP không hợp lệ hoặc đã hết hạn" }
+        }
+      }
+    },
+    "/auth/change-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Đổi mật khẩu cho người dùng đang đăng nhập",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "201": { "description": "Đổi mật khẩu thành công" },
+          "400": { "description": "Mật khẩu cũ không đúng" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/user/profile": {
+      "get": {
+        "tags": ["User Profile"],
+        "summary": "Lấy hồ sơ người dùng hiện tại kèm danh sách quyền RBAC",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Hồ sơ người dùng", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/User" } } } },
+          "401": { "description": "Chưa xác thực" }
+        }
+      },
+      "put": {
+        "tags": ["User Profile"],
+        "summary": "Cập nhật hồ sơ cá nhân",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Cập nhật thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/user/profile/avatar": {
+      "post": {
+        "tags": ["User Profile"],
+        "summary": "Tải lên ảnh đại diện cá nhân (JPG, PNG, WEBP, GIF tối đa 5MB)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": { "type": "string", "format": "binary" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Cập nhật ảnh đại diện thành công" },
+          "400": { "description": "Tệp không hợp lệ hoặc vượt quá 5MB" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/user/avatar/{fileName}": {
+      "get": {
+        "tags": ["User Profile"],
+        "summary": "Tải/hiển thị tệp ảnh đại diện đã tải lên",
+        "parameters": [
+          { "name": "fileName", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Dữ liệu nhị phân ảnh đại diện" },
+          "404": { "description": "Không tìm thấy ảnh đại diện" }
+        }
+      }
+    },
+    "/admin/user": {
+      "get": {
+        "tags": ["Admin Users"],
+        "summary": "Danh sách người dùng có tìm kiếm và phân trang (quyền list-user)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "role", "in": "query", "schema": { "type": "string", "enum": ["USER", "ADMIN"] } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách người dùng" },
+          "403": { "description": "Không có quyền list-user" }
+        }
+      },
+      "post": {
+        "tags": ["Admin Users"],
+        "summary": "Tạo tài khoản mới và gán vai trò RBAC (quyền create-user)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminUserPayload" } } }
+        },
+        "responses": {
+          "201": { "description": "Tạo người dùng thành công" },
+          "403": { "description": "Không có quyền create-user" },
+          "409": { "description": "Email đã tồn tại" }
+        }
+      }
+    },
+    "/admin/user/{id}": {
+      "put": {
+        "tags": ["Admin Users"],
+        "summary": "Cập nhật thông tin và gán vai trò RBAC cho người dùng (quyền update-user)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminUserPayload" } } }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật thành công" },
+          "403": { "description": "Không có quyền update-user" },
+          "404": { "description": "Không tìm thấy người dùng" }
+        }
+      },
+      "delete": {
+        "tags": ["Admin Users"],
+        "summary": "Xóa mềm người dùng (quyền delete-user)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Xóa người dùng thành công" },
+          "403": { "description": "Không có quyền delete-user" },
+          "404": { "description": "Không tìm thấy người dùng" }
+        }
+      }
+    },
+    "/admin/roles": {
+      "get": {
+        "tags": ["Admin Roles"],
+        "summary": "Danh sách vai trò RBAC (quyền list-role)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } },
+          { "name": "keyword", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách vai trò" },
+          "403": { "description": "Không có quyền list-role" }
+        }
+      },
+      "post": {
+        "tags": ["Admin Roles"],
+        "summary": "Tạo mới vai trò (quyền create-role)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateRoleRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Tạo vai trò thành công" },
+          "403": { "description": "Không có quyền create-role" }
+        }
+      }
+    },
+    "/admin/roles/{id}": {
+      "get": {
+        "tags": ["Admin Roles"],
+        "summary": "Chi tiết vai trò (quyền read-role hoặc update-permission-for-role)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Chi tiết vai trò", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Role" } } } },
+          "403": { "description": "Không có quyền truy cập" },
+          "404": { "description": "Vai trò không tồn tại" }
+        }
+      },
+      "put": {
+        "tags": ["Admin Roles"],
+        "summary": "Cập nhật vai trò hoặc ma trận permission_ids (quyền update-role / update-permission-for-role)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateRoleRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật vai trò thành công" },
+          "403": { "description": "Không có quyền cập nhật" },
+          "404": { "description": "Vai trò không tồn tại" }
+        }
+      },
+      "delete": {
+        "tags": ["Admin Roles"],
+        "summary": "Xóa vai trò (quyền delete-role; chặn xóa vai trò super-admin hoặc can_delete=false)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Xóa vai trò thành công" },
+          "403": { "description": "Không thể xóa vai trò hệ thống hoặc không có quyền delete-role" },
+          "404": { "description": "Vai trò không tồn tại" }
+        }
+      }
+    },
+    "/admin/permissions": {
+      "get": {
+        "tags": ["Admin Permissions"],
+        "summary": "Lấy danh sách nhóm quyền và danh sách quyền con cho ma trận phân quyền",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách nhóm quyền kèm quyền con" },
+          "403": { "description": "Không có quyền truy cập" }
+        }
+      }
+    },
+    "/admin/permissions/types": {
+      "get": {
+        "tags": ["Admin Permissions"],
+        "summary": "Lấy danh sách loại hành động quyền (list, read, create, update, delete)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách loại quyền" },
+          "403": { "description": "Không có quyền truy cập" }
+        }
+      }
+    }
+  }
+}
+

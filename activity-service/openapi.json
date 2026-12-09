@@ -1,0 +1,643 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "AppController_getRoot",
+        "summary": "Service Root",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "AppController_getHealth",
+        "summary": "Health check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/activities/projects/{projectId}": {
+      "get": {
+        "operationId": "ActivitiesController_findMany",
+        "summary": "List project activity, newest first (read-only)",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "TASK_RESULT_REVIEWED",
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "WORKSPACE",
+                "WORK",
+                "ASSESSMENT"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PROJECT",
+                "MEMBER",
+                "REPORT",
+                "TASK",
+                "TASK_RESULT",
+                "REQUIREMENT",
+                "EVIDENCE",
+                "DOCUMENT"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "entityId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-01T00:00:00.000Z",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-30T23:59:59.999Z",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "403": {
+            "description": "Not a member of the project"
+          }
+        },
+        "tags": [
+          "Project Activity Log"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/activities/projects/{projectId}/{activityId}": {
+      "get": {
+        "operationId": "ActivitiesController_findOne",
+        "summary": "Get one activity entry of the project",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "403": {
+            "description": "Not a member of the project"
+          }
+        },
+        "tags": [
+          "Project Activity Log"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/internal/activities": {
+      "post": {
+        "operationId": "InternalActivitiesController_record",
+        "summary": "Record an activity event from Workspace, Work or Assessment",
+        "description": "Idempotent by eventId; also fans out the attached notification. Not routed by the API Gateway.",
+        "parameters": [
+          {
+            "name": "x-internal-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Duplicate event ignored"
+          },
+          "201": {
+            "description": "Event recorded"
+          }
+        },
+        "tags": [
+          "Internal - Activities"
+        ]
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "NotificationsController_findMany",
+        "summary": "List my notifications, newest first",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": false,
+            "in": "query",
+            "description": "Limit to one project",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "description": "true returns unread only",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "TASK_RESULT_REVIEWED",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/unread-count": {
+      "get": {
+        "operationId": "NotificationsController_countUnread",
+        "summary": "Count my unread notifications",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": false,
+            "in": "query",
+            "description": "Limit to one project",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/read-all": {
+      "patch": {
+        "operationId": "NotificationsController_markAllRead",
+        "summary": "Mark all (or one project) notifications as read",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": false,
+            "in": "query",
+            "description": "Limit to one project",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/{notificationId}/read": {
+      "patch": {
+        "operationId": "NotificationsController_markRead",
+        "summary": "Mark one notification as read",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notifications/{notificationId}/open": {
+      "post": {
+        "operationId": "NotificationsController_open",
+        "summary": "Open the target object after re-checking project membership and existence",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "410": {
+            "description": "The referenced object was deleted"
+          }
+        },
+        "tags": [
+          "Notifications"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/internal/notifications": {
+      "post": {
+        "operationId": "InternalNotificationsController_create",
+        "summary": "Create notifications for recipients (idempotent by sourceEventId)",
+        "description": "Service-to-service only; not routed by the API Gateway.",
+        "parameters": [
+          {
+            "name": "x-internal-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationCreateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Internal - Notifications"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Activity Service",
+    "description": "Project activity log (#57) and notification center (#58)",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "Health",
+      "description": ""
+    },
+    {
+      "name": "Project Activity Log",
+      "description": ""
+    },
+    {
+      "name": "Notifications",
+      "description": ""
+    },
+    {
+      "name": "Internal - Activities",
+      "description": ""
+    },
+    {
+      "name": "Internal - Notifications",
+      "description": ""
+    }
+  ],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "NotificationTargetDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "TASK",
+              "TASK_RESULT",
+              "REQUIREMENT",
+              "EVIDENCE",
+              "DOCUMENT"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ]
+      },
+      "ActivityNotificationDto": {
+        "type": "object",
+        "properties": {
+          "recipientIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "type": {
+            "type": "string",
+            "example": "TASK_RESULT_REVIEWED"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "target": {
+            "$ref": "#/components/schemas/NotificationTargetDto"
+          }
+        },
+        "required": [
+          "recipientIds",
+          "type",
+          "title",
+          "target"
+        ]
+      },
+      "ActivityEventDto": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "description": "Idempotency key chosen by the producer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "WORKSPACE",
+              "WORK",
+              "ASSESSMENT"
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "object",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "example": "TASK_RESULT_SUBMITTED"
+          },
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PROJECT",
+              "MEMBER",
+              "REPORT",
+              "TASK",
+              "TASK_RESULT",
+              "REQUIREMENT",
+              "EVIDENCE",
+              "DOCUMENT"
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "occurredAt": {
+            "type": "string",
+            "example": "2026-11-26T08:00:00.000Z"
+          },
+          "notification": {
+            "$ref": "#/components/schemas/ActivityNotificationDto"
+          }
+        },
+        "required": [
+          "eventId",
+          "source",
+          "projectId",
+          "actorId",
+          "action",
+          "entityType",
+          "entityId",
+          "summary",
+          "occurredAt"
+        ]
+      },
+      "NotificationCreateDto": {
+        "type": "object",
+        "properties": {
+          "sourceEventId": {
+            "type": "string",
+            "description": "Idempotency key shared by all recipients"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "recipientIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "type": {
+            "type": "string",
+            "example": "TASK_DUE_SOON"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/NotificationTargetDto"
+          }
+        },
+        "required": [
+          "sourceEventId",
+          "projectId",
+          "recipientIds",
+          "type",
+          "title",
+          "target"
+        ]
+      }
+    }
+  }
+}

@@ -17,9 +17,16 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Activity Service')
-    .setDescription('Activity & Audit Trail Microservice Base')
+    .setDescription(
+      'Project activity log (#57) and notification center (#58)',
+    )
     .setVersion('1.0')
+    .addBearerAuth()
     .addTag('Health')
+    .addTag('Project Activity Log')
+    .addTag('Notifications')
+    .addTag('Internal - Activities')
+    .addTag('Internal - Notifications')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('docs', app, document);

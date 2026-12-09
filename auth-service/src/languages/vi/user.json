@@ -1,0 +1,16 @@
+{
+  "success": {
+    "get": "Lấy thông tin người dùng thành công.",
+    "create": "Tạo người dùng thành công.",
+    "update": "Cập nhật thông tin người dùng thành công.",
+    "list": "Lấy danh sách người dùng thành công.",
+    "delete": "Xóa người dùng thành công."
+  },
+  "error": {
+    "userNotFound": "Không tìm thấy người dùng.",
+    "updateFailed": "Cập nhật thông tin người dùng thất bại.",
+    "deleteFailed": "Xóa người dùng thất bại.",
+    "invalidUserId": "Mã người dùng không hợp lệ."
+  }
+}
+

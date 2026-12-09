@@ -1,0 +1,155 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PTIT Groupwork - API Gateway",
+    "description": "Single entry point performing centralized JWT authentication, Redis token revocation check, header propagation, resilient routing, and unified error responses without business logic.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "API Gateway"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "API Gateway root info",
+        "responses": {
+          "200": { "description": "Gateway status" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "API Gateway health check",
+        "responses": {
+          "200": { "description": "Gateway is healthy" }
+        }
+      }
+    },
+    "/api/auth/{path}": {
+      "post": {
+        "tags": ["Proxy - Auth Service"],
+        "summary": "Forward authentication requests to auth-service",
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response from auth-service" },
+          "503": { "description": "Auth service unavailable" },
+          "504": { "description": "Auth service timed out" }
+        }
+      }
+    },
+    "/api/user/{path}": {
+      "get": {
+        "tags": ["Proxy - Auth Service"],
+        "summary": "Forward authenticated user profile requests to auth-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    },
+    "/api/admin/{path}": {
+      "get": {
+        "tags": ["Proxy - Auth & RBAC Service"],
+        "summary": "Forward RBAC roles, permissions, and admin user management requests to auth-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    },
+    "/api/projects/{path}": {
+      "get": {
+        "tags": ["Proxy - Workspace Service"],
+        "summary": "Forward project & workspace requests (/api/workspaces/*, /api/projects/*) to workspace-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    },
+    "/api/work/{path}": {
+      "get": {
+        "tags": ["Proxy - Board Service"],
+        "summary": "Forward Kanban work, documents, evidence, and task result requests (/api/work/*, /api/boards/*, /api/tasks/*) to board-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    },
+    "/api/activities/{path}": {
+      "get": {
+        "tags": ["Proxy - Activity Service"],
+        "summary": "Forward activity log requests to activity-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    },
+    "/api/notifications/{path}": {
+      "get": {
+        "tags": ["Proxy - Activity Service"],
+        "summary": "Forward notification inbox requests to activity-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    },
+    "/api/analytics/{path}": {
+      "get": {
+        "tags": ["Proxy - Analytics Service"],
+        "summary": "Forward dashboard & snapshot report requests to analytics-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "path", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Proxied response" },
+          "401": { "description": "Unauthorized" },
+          "503": { "description": "Service unavailable" },
+          "504": { "description": "Gateway timeout" }
+        }
+      }
+    }
+  }
+}
+

@@ -1,0 +1,74 @@
+services:
+  mongo-keyfile:
+    image: mongo:7.0.14
+    restart: "no"
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /rs-key/keyfile ]; then
+          set -o pipefail
+          head -c 384 /dev/urandom | base64 -w0 > /rs-key/keyfile.tmp
+          mv /rs-key/keyfile.tmp /rs-key/keyfile
+        fi
+        chown mongodb:mongodb /rs-key/keyfile
+        chmod 400 /rs-key/keyfile
+    volumes:
+      - mongodb_rs_key:/rs-key
+
+  mongodb:
+    command: ["mongod", "--bind_ip_all", "--replSet", "rs0", "--keyFile", "/rs-key/keyfile"]
+    depends_on:
+      mongo-keyfile:
+        condition: service_completed_successfully
+    volumes:
+      - mongodb_rs_key:/rs-key:ro
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - mongodb://dev:dev@127.0.0.1:27017/admin?authSource=admin&directConnection=true
+        - --quiet
+        - --eval
+        - 'const h = db.hello(); quit(h.setName === "rs0" && h.isWritablePrimary ? 0 : 1)'
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mongo-rs-init:
+    image: mongo:7.0.14
+    restart: "no"
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        for attempt in {1..60}; do
+          if mongosh 'mongodb://dev:dev@mongodb:27017/admin?authSource=admin&directConnection=true&serverSelectionTimeoutMS=2000' --quiet --eval '
+            try { rs.status(); }
+            catch (error) {
+              if (error.code !== 94) throw error;
+              const result = rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongodb:27017"}]});
+              if (result.ok !== 1) quit(1);
+            }
+          '; then
+            exit 0
+          fi
+          sleep 2
+        done
+        exit 1
+    depends_on:
+      mongodb:
+        condition: service_started
+    networks:
+      - kanban-net
+
+  board-service:
+    environment:
+      TASK_REPORTS_DB: "${TASK_REPORTS_DB:-groupwork_analytics}"
+      WORK_MONGO_URI: "${WORK_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_work?authSource=admin&replicaSet=rs0}"
+
+  analytics-service:
+    environment:
+      WORK_MONGO_URI: "${WORK_MONGO_URI:-mongodb://dev:dev@mongodb:27017/ptit_groupwork_work?authSource=admin&replicaSet=rs0}"
+
+volumes:
+  mongodb_rs_key:

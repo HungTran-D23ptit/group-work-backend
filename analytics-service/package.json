@@ -4,17 +4,27 @@
   "description": "Project Dashboard & Analytics Service for Kanban System",
   "scripts": {
     "build": "nest build",
+    "test:responses": "npm run build && node --test test/response.test.cjs",
+    "test": "npm run build && node --require ./test/env.cjs --test test/*.test.cjs test/unit/*.test.cjs",
+    "test:smoke": "node test/smoke-live.cjs",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main"
   },
   "dependencies": {
+    "@nestjs/axios": "^3.0.2",
     "@nestjs/common": "^10.3.8",
+    "@nestjs/config": "^3.3.0",
     "@nestjs/core": "^10.3.8",
+    "@nestjs/mongoose": "^10.1.0",
     "@nestjs/platform-express": "^10.3.8",
     "@nestjs/swagger": "^7.3.1",
+    "axios": "^1.6.8",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
+    "joi": "^17.13.9",
+    "jspdf": "^4.2.1",
+    "mongoose": "^8.24.11",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "swagger-ui-express": "^5.0.0",
@@ -26,8 +36,8 @@
     "@types/express": "^4.17.21",
     "@types/node": "^20.12.7",
     "@types/uuid": "^9.0.8",
+    "pdfjs-dist": "^5.4.624",
     "ts-node": "^10.9.2",
     "typescript": "^5.4.5"
   }
 }
-

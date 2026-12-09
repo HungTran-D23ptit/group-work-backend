@@ -1,0 +1,7 @@
+﻿node_modules/
+dist/
+
+# Local configuration (examples remain versioned)
+.env
+.env.*
+!.env.example

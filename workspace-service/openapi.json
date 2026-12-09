@@ -1,0 +1,742 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PTIT Groupwork - Workspace Service API",
+    "description": "Microservice quản lý Không gian làm việc, Tùy chọn cá nhân, Trang chủ & Tìm kiếm, Dự án, Chính sách duyệt task & minh chứng, Thành viên, Phân quyền và Lời mời tham gia dự án.",
+    "version": "1.1.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3001",
+      "description": "Direct Workspace Service"
+    },
+    {
+      "url": "http://localhost:3000/api",
+      "description": "Via API Gateway"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "UpdatePreferenceRequest": {
+        "type": "object",
+        "properties": {
+          "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+          "language": { "type": "string", "enum": ["vi", "en"] },
+          "defaultView": { "type": "string", "enum": ["kanban", "list", "calendar"] },
+          "emailNotifications": { "type": "boolean" },
+          "inAppNotifications": { "type": "boolean" },
+          "custom": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "CreateWorkspaceRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 120, "example": "PTIT Workspace" },
+          "slug": { "type": "string", "maxLength": 120, "example": "ptit-workspace" },
+          "description": { "type": "string", "maxLength": 500 },
+          "logoUrl": { "type": "string" }
+        }
+      },
+      "UpdateWorkspaceRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 500 },
+          "logoUrl": { "type": "string" }
+        }
+      },
+      "CreateProjectRequest": {
+        "type": "object",
+        "required": ["workspaceId", "name", "identifier"],
+        "properties": {
+          "workspaceId": { "type": "string", "example": "6748e1a2b3c4d5e6f7a8b9c0" },
+          "name": { "type": "string", "maxLength": 150, "example": "Hệ thống Quản lý Nhóm Kanban" },
+          "identifier": { "type": "string", "maxLength": 16, "example": "PLN" },
+          "description": { "type": "string", "maxLength": 1000 }
+        }
+      },
+      "UpdateProjectRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 150 },
+          "description": { "type": "string", "maxLength": 1000 },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "enableCycles": { "type": "boolean" },
+              "enableModules": { "type": "boolean" },
+              "enableViews": { "type": "boolean" },
+              "enablePages": { "type": "boolean" },
+              "enableAnalytics": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "EvidencePolicyRequest": {
+        "type": "object",
+        "required": ["mode"],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": ["OPTIONAL", "BEFORE_APPROVAL", "SUPPLEMENT_AFTER_APPROVAL"]
+          },
+          "supplementDeadlineHours": { "type": "number", "minimum": 1, "example": 24 },
+          "requireOwnerApproval": { "type": "boolean", "default": true },
+          "allowSelfApproval": { "type": "boolean", "default": false }
+        }
+      },
+      "ProjectMembershipResponse": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string", "example": "6748e1a2b3c4d5e6f7a8b9c0" },
+          "role": { "type": "string", "enum": ["OWNER", "MEMBER", "VIEWER"] },
+          "projectRoleId": { "type": "string", "nullable": true },
+          "roleName": { "type": "string", "example": "QA Reviewer" },
+          "roleCode": { "type": "string", "example": "qa-reviewer" },
+          "permissions": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "CreateProjectRoleRequest": {
+        "type": "object",
+        "required": ["name", "permissions"],
+        "properties": {
+          "name": { "type": "string", "example": "QA Reviewer" },
+          "code": { "type": "string", "example": "qa-reviewer" },
+          "description": { "type": "string" },
+          "baseRole": { "type": "string", "enum": ["MEMBER", "VIEWER"], "default": "MEMBER" },
+          "permissions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["project.read", "task.read", "evidence.review"]
+          }
+        }
+      },
+      "UpdateProjectRoleRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "baseRole": { "type": "string", "enum": ["MEMBER", "VIEWER"] },
+          "permissions": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "UpdateMemberRoleRequest": {
+        "type": "object",
+        "properties": {
+          "role": { "type": "string", "enum": ["MEMBER", "VIEWER"] },
+          "projectRoleId": { "type": "string", "example": "6748e1a2b3c4d5e6f7a8b9c2" }
+        }
+      },
+      "TransferOwnershipRequest": {
+        "type": "object",
+        "required": ["newOwnerUserId"],
+        "properties": {
+          "newOwnerUserId": { "type": "string", "example": "6748e1a2b3c4d5e6f7a8b9c1" }
+        }
+      },
+      "InviteMemberRequest": {
+        "type": "object",
+        "required": ["email"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "member@ptit.edu.vn" },
+          "role": { "type": "string", "enum": ["MEMBER", "VIEWER"], "default": "MEMBER" },
+          "expiresInHours": { "type": "integer", "minimum": 1, "maximum": 720, "default": 72 }
+        }
+      },
+      "AcceptInvitationRequest": {
+        "type": "object",
+        "required": ["token"],
+        "properties": {
+          "token": { "type": "string", "example": "550e8400-e29b-41d4-a716-446655440000" }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Service Root",
+        "responses": {
+          "200": { "description": "Workspace service status" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "responses": {
+          "200": { "description": "Service is healthy" }
+        }
+      }
+    },
+    "/workspaces/preferences/me": {
+      "get": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Truy xuất tùy chọn cá nhân của người dùng hiện tại",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Tùy chọn cá nhân hiện tại" },
+          "401": { "description": "Chưa xác thực" },
+          "503": { "description": "Auth service không khả dụng" },
+          "504": { "description": "Auth service hết thời gian chờ" }
+        }
+      },
+      "put": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Lưu tùy chọn cá nhân (theme, ngôn ngữ, giao diện mặc định, thông báo)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdatePreferenceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Đã lưu tùy chọn cá nhân" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/workspaces/home": {
+      "get": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Trang chủ & Tìm kiếm tổng hợp workspace, dự án và thẻ tiến độ theo quyền",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "keyword", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Dữ liệu trang chủ tổng hợp theo quyền" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/workspaces": {
+      "post": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Tạo workspace mới",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateWorkspaceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo workspace thành công" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "409": { "description": "Slug workspace đã tồn tại" }
+        }
+      },
+      "get": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Danh sách & tìm kiếm workspace theo quyền",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "keyword", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách workspace người dùng có quyền truy cập" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/workspaces/{workspaceId}": {
+      "get": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Xem chi tiết workspace",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Chi tiết workspace" },
+          "403": { "description": "Không có quyền truy cập workspace" },
+          "404": { "description": "Không tìm thấy workspace" }
+        }
+      },
+      "patch": {
+        "tags": ["Workspaces & Preferences"],
+        "summary": "Cập nhật thông tin workspace (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateWorkspaceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật workspace thành công" },
+          "403": { "description": "Chỉ chủ sở hữu mới được cập nhật workspace" },
+          "404": { "description": "Không tìm thấy workspace" }
+        }
+      }
+    },
+    "/projects": {
+      "post": {
+        "tags": ["Projects & Policies"],
+        "summary": "Tạo dự án mới và gọi board-service khởi tạo board mặc định (READY/PENDING)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateProjectRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo dự án thành công (kèm boardInitStatus READY hoặc PENDING)" },
+          "400": { "description": "Dữ liệu không hợp lệ" },
+          "403": { "description": "Không có quyền tạo dự án trong workspace này" },
+          "404": { "description": "Không tìm thấy workspace" },
+          "409": { "description": "Mã định danh dự án đã tồn tại trong workspace" }
+        }
+      },
+      "get": {
+        "tags": ["Projects & Policies"],
+        "summary": "Danh sách & tìm kiếm dự án theo quyền thành viên",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "workspaceId", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "keyword", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string", "enum": ["ACTIVE", "CLOSED"] } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách dự án" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/projects/{projectId}": {
+      "get": {
+        "tags": ["Projects & Policies"],
+        "summary": "Xem chi tiết dự án và cài đặt",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Thông tin chi tiết dự án" },
+          "403": { "description": "Không phải thành viên dự án" },
+          "404": { "description": "Không tìm thấy dự án" }
+        }
+      },
+      "patch": {
+        "tags": ["Projects & Policies"],
+        "summary": "Cập nhật thông tin và cài đặt dự án (chỉ Owner, chặn khi dự án đã đóng)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateProjectRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật dự án thành công" },
+          "403": { "description": "Chỉ Owner mới có quyền cập nhật" },
+          "404": { "description": "Không tìm thấy dự án" },
+          "409": { "description": "Dự án đang ở trạng thái chỉ đọc (CLOSED)" }
+        }
+      }
+    },
+    "/projects/{projectId}/close": {
+      "post": {
+        "tags": ["Projects & Policies"],
+        "summary": "Đóng dự án sang chế độ chỉ đọc (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "201": { "description": "Đã đóng dự án" },
+          "403": { "description": "Chỉ Owner mới có quyền đóng dự án" },
+          "409": { "description": "Dự án đã đóng trước đó" }
+        }
+      }
+    },
+    "/projects/{projectId}/reopen": {
+      "post": {
+        "tags": ["Projects & Policies"],
+        "summary": "Mở lại dự án đã đóng (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "201": { "description": "Đã mở lại dự án" },
+          "403": { "description": "Chỉ Owner mới có quyền mở lại dự án" },
+          "409": { "description": "Dự án đang ở trạng thái hoạt động" }
+        }
+      }
+    },
+    "/projects/{projectId}/policies/evidence": {
+      "get": {
+        "tags": ["Projects & Policies"],
+        "summary": "Lấy cấu hình chính sách duyệt task và yêu cầu minh chứng của dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Cấu hình chính sách minh chứng và duyệt task" },
+          "403": { "description": "Không phải thành viên dự án" }
+        }
+      },
+      "put": {
+        "tags": ["Projects & Policies"],
+        "summary": "Lưu cấu hình chính sách duyệt task và yêu cầu minh chứng (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EvidencePolicyRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Lưu cấu hình chính sách thành công" },
+          "400": { "description": "Thiếu supplementDeadlineHours khi chọn SUPPLEMENT_AFTER_APPROVAL" },
+          "403": { "description": "Chỉ Owner mới có quyền cập nhật chính sách" },
+          "409": { "description": "Dự án đang ở trạng thái chỉ đọc" }
+        }
+      }
+    },
+    "/projects/permissions/catalog": {
+      "get": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Lấy danh mục quyền dự án dùng chung toàn hệ thống",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Danh sách nhóm quyền và mã quyền dự án" },
+          "401": { "description": "Chưa xác thực" }
+        }
+      }
+    },
+    "/projects/{projectId}/roles": {
+      "get": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Lấy danh sách vai trò (mặc định và tùy chỉnh) của dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách vai trò của dự án" },
+          "403": { "description": "Không phải thành viên dự án" }
+        }
+      },
+      "post": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Tạo vai trò tùy chỉnh cho dự án và gắn tập quyền",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateProjectRoleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo vai trò dự án thành công" },
+          "400": { "description": "Mã quyền không hợp lệ" },
+          "403": { "description": "Không có quyền project_role.manage" },
+          "409": { "description": "Mã vai trò đã tồn tại hoặc dự án đang đóng" }
+        }
+      }
+    },
+    "/projects/{projectId}/roles/{roleId}": {
+      "get": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Xem chi tiết vai trò dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Chi tiết vai trò dự án" },
+          "404": { "description": "Không tìm thấy vai trò" }
+        }
+      },
+      "put": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Cập nhật thông tin và tập quyền của vai trò dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateProjectRoleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật vai trò dự án thành công" },
+          "403": { "description": "Không có quyền project_role.manage" },
+          "409": { "description": "Không thể sửa vai trò Owner bảo vệ hoặc dự án đang đóng" }
+        }
+      },
+      "delete": {
+        "tags": ["Project Roles & Permissions"],
+        "summary": "Xóa vai trò tùy chỉnh trong dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "roleId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Xóa vai trò dự án thành công" },
+          "403": { "description": "Không có quyền project_role.manage" },
+          "409": { "description": "Không thể xóa vai trò mặc định hoặc vai trò đang có thành viên sử dụng" }
+        }
+      }
+    },
+    "/projects/{projectId}/members/me": {
+      "get": {
+        "tags": ["Project Members & Permissions"],
+        "summary": "Kiểm tra vai trò thành viên hiện tại trong dự án (hợp đồng liên service)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vai trò thành viên hiện tại",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProjectMembershipResponse" }
+              }
+            }
+          },
+          "401": { "description": "Thiếu hoặc sai Bearer token" },
+          "403": { "description": "Người dùng không phải thành viên của dự án" },
+          "503": { "description": "Auth service không khả dụng" },
+          "504": { "description": "Auth service hết thời gian chờ" }
+        }
+      }
+    },
+    "/projects/{projectId}/members": {
+      "get": {
+        "tags": ["Project Members & Permissions"],
+        "summary": "Lấy danh sách thành viên và vai trò theo dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách thành viên dự án" },
+          "403": { "description": "Không phải thành viên dự án" }
+        }
+      }
+    },
+    "/projects/{projectId}/members/{userId}/role": {
+      "patch": {
+        "tags": ["Project Members & Permissions"],
+        "summary": "Đổi vai trò thành viên trong dự án (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateMemberRoleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Cập nhật vai trò thành công" },
+          "403": { "description": "Chỉ Owner mới có quyền đổi vai trò" },
+          "404": { "description": "Không tìm thấy thành viên" },
+          "409": { "description": "Không thể tự đổi vai trò Owner hoặc dự án đã đóng" }
+        }
+      }
+    },
+    "/projects/{projectId}/members/{userId}": {
+      "delete": {
+        "tags": ["Project Members & Permissions"],
+        "summary": "Loại thành viên khỏi dự án và kiểm tra task còn được giao qua board-service",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "userId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Đã loại thành viên kèm danh sách task bị ảnh hưởng (CLEAR/REASSIGN_REQUIRED/PENDING)" },
+          "403": { "description": "Chỉ Owner mới có quyền loại thành viên" },
+          "404": { "description": "Không tìm thấy thành viên" },
+          "409": { "description": "Không thể loại Owner hoặc dự án đã đóng" }
+        }
+      }
+    },
+    "/projects/{projectId}/members/transfer-ownership": {
+      "post": {
+        "tags": ["Project Members & Permissions"],
+        "summary": "Chuyển quyền Owner cho thành viên khác trong dự án",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TransferOwnershipRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Chuyển quyền Owner thành công" },
+          "403": { "description": "Chỉ Owner hiện tại mới được chuyển quyền" },
+          "404": { "description": "Không tìm thấy thành viên nhận quyền" },
+          "409": { "description": "Không thể chuyển quyền cho chính mình hoặc dự án đã đóng" }
+        }
+      }
+    },
+    "/projects/{projectId}/members/leave": {
+      "post": {
+        "tags": ["Project Members & Permissions"],
+        "summary": "Thành viên tự rời dự án (chặn Owner nếu chưa chuyển quyền)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "201": { "description": "Rời dự án thành công kèm thông tin task đang được giao" },
+          "403": { "description": "Không phải thành viên dự án" },
+          "409": { "description": "Owner phải chuyển quyền trước khi rời dự án" }
+        }
+      }
+    },
+    "/projects/invitations/accept": {
+      "post": {
+        "tags": ["Project Invitations"],
+        "summary": "Xác nhận chấp nhận lời mời tham gia dự án qua token",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AcceptInvitationRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Chấp nhận lời mời thành công và thêm vào dự án" },
+          "403": { "description": "Email tài khoản không khớp với email được mời" },
+          "404": { "description": "Không tìm thấy lời mời" },
+          "409": { "description": "Lời mời đã hết hạn, đã bị thu hồi hoặc đã sử dụng" }
+        }
+      }
+    },
+    "/projects/{projectId}/invitations": {
+      "post": {
+        "tags": ["Project Invitations"],
+        "summary": "Gửi lời mời tham gia dự án qua email (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/InviteMemberRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Tạo và gửi lời mời thành công" },
+          "403": { "description": "Chỉ Owner mới có quyền gửi lời mời" },
+          "409": { "description": "Email đã có lời mời đang chờ xử lý hoặc đã là thành viên" }
+        }
+      },
+      "get": {
+        "tags": ["Project Invitations"],
+        "summary": "Xem danh sách lời mời của dự án và tự động cập nhật lời mời hết hạn",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Danh sách lời mời của dự án" },
+          "403": { "description": "Không có quyền xem danh sách lời mời" }
+        }
+      }
+    },
+    "/projects/{projectId}/invitations/{invitationId}/resend": {
+      "post": {
+        "tags": ["Project Invitations"],
+        "summary": "Gửi lại và gia hạn lời mời tham gia dự án (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "invitationId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "201": { "description": "Đã tạo token mới và gửi lại lời mời" },
+          "403": { "description": "Chỉ Owner mới có quyền gửi lại lời mời" },
+          "404": { "description": "Không tìm thấy lời mời" },
+          "409": { "description": "Không thể gửi lại lời mời đã được chấp nhận" }
+        }
+      }
+    },
+    "/projects/{projectId}/invitations/{invitationId}": {
+      "delete": {
+        "tags": ["Project Invitations"],
+        "summary": "Thu hồi lời mời tham gia dự án (chỉ Owner)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "invitationId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Thu hồi lời mời thành công" },
+          "403": { "description": "Chỉ Owner mới có quyền thu hồi lời mời" },
+          "404": { "description": "Không tìm thấy lời mời" },
+          "409": { "description": "Không thể thu hồi lời mời không còn ở trạng thái PENDING" }
+        }
+      }
+    }
+  }
+}

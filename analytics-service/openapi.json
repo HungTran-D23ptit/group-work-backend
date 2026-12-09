@@ -1,0 +1,274 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PTIT Groupwork - Analytics & Reporting Service API",
+    "description": "Project dashboard metrics, snapshot reports with versioning and optimistic locking, and Excel/CSV/PDF export microservice.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3004",
+      "description": "Direct Analytics Service"
+    },
+    {
+      "url": "http://localhost:3000/api",
+      "description": "Via API Gateway"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ApiErrorResponse": {
+        "type": "object",
+        "properties": {
+          "statusCode": { "type": "integer", "example": 400 },
+          "message": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "DashboardStats": {
+        "type": "object",
+        "properties": {
+          "projectId": { "type": "string" },
+          "generatedAt": { "type": "string", "format": "date-time" },
+          "totalTasks": { "type": "integer" },
+          "completionRate": { "type": "number" },
+          "tasksByStatus": {
+            "type": "object",
+            "properties": {
+              "todo": { "type": "integer" },
+              "inProgress": { "type": "integer" },
+              "review": { "type": "integer" },
+              "done": { "type": "integer" }
+            }
+          },
+          "overdueTasks": { "type": "object" },
+          "completedLateTasks": { "type": "object" },
+          "tasksByMember": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "CreateReportRequest": {
+        "type": "object",
+        "required": ["title", "type"],
+        "properties": {
+          "title": { "type": "string", "example": "Báo cáo tiến độ Sprint 1" },
+          "type": { "type": "string", "enum": ["PROJECT", "PERSONAL"] },
+          "subjectUserId": { "type": "string" },
+          "ownerComment": { "type": "string" }
+        }
+      },
+      "UpdateReportRequest": {
+        "type": "object",
+        "required": ["revision"],
+        "properties": {
+          "title": { "type": "string" },
+          "ownerComment": { "type": "string" },
+          "revision": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Service Root",
+        "responses": {
+          "200": { "description": "Service status" }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "responses": {
+          "200": { "description": "Service is healthy" }
+        }
+      }
+    },
+    "/analytics/session": {
+      "get": {
+        "tags": ["Session"],
+        "summary": "Verify current authenticated session for Analytics UI",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Authenticated user identity" },
+          "401": { "description": "Missing or invalid Bearer token" },
+          "503": { "description": "Auth service unavailable" }
+        }
+      }
+    },
+    "/analytics/projects/{projectId}/dashboard": {
+      "get": {
+        "tags": ["Dashboard"],
+        "summary": "Get real-time project dashboard statistics via internal Board Service API",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Dashboard metrics", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DashboardStats" } } } },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Not a member of this project" },
+          "503": { "description": "Workspace or Board service unavailable" },
+          "504": { "description": "Downstream service timed out" }
+        }
+      }
+    },
+    "/analytics/projects/{projectId}/reports": {
+      "post": {
+        "tags": ["Reports"],
+        "summary": "Create a PROJECT or PERSONAL snapshot report (v1, DRAFT)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateReportRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Report created" },
+          "400": { "description": "Invalid input" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Insufficient project permissions" },
+          "422": { "description": "Not enough non-cancelled tasks to snapshot" },
+          "503": { "description": "Dependency unavailable" }
+        }
+      },
+      "get": {
+        "tags": ["Reports"],
+        "summary": "List visible reports in project with pagination",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated report list" },
+          "401": { "description": "Unauthorized" },
+          "403": { "description": "Forbidden" }
+        }
+      }
+    },
+    "/analytics/projects/{projectId}/reports/{reportId}": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Get report detail",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Report detail" },
+          "404": { "description": "Report not found" }
+        }
+      },
+      "patch": {
+        "tags": ["Reports"],
+        "summary": "Update draft report title or ownerComment with optimistic revision check",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateReportRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Draft report updated" },
+          "404": { "description": "Report not found" },
+          "409": { "description": "Report is not DRAFT or revision mismatch" }
+        }
+      },
+      "delete": {
+        "tags": ["Reports"],
+        "summary": "Delete a DRAFT report matching expected revision",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "revision", "in": "query", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Report deleted" },
+          "404": { "description": "Report not found" },
+          "409": { "description": "Report is not DRAFT or revision mismatch" }
+        }
+      }
+    },
+    "/analytics/projects/{projectId}/reports/{reportId}/versions": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "List visible versions in the same report series",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Version history" },
+          "404": { "description": "Report not found" }
+        }
+      },
+      "post": {
+        "tags": ["Reports"],
+        "summary": "Create a new DRAFT version in the same report series",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "201": { "description": "New report version created" },
+          "409": { "description": "Concurrent version creation conflict" },
+          "422": { "description": "Unprocessable snapshot source" }
+        }
+      }
+    },
+    "/analytics/projects/{projectId}/reports/{reportId}/refresh": {
+      "post": {
+        "tags": ["Reports"],
+        "summary": "Refresh snapshot of a DRAFT report atomically with optimistic revision",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Report refreshed" },
+          "409": { "description": "Report is not DRAFT or revision mismatch" },
+          "422": { "description": "Unprocessable snapshot source" }
+        }
+      }
+    },
+    "/analytics/projects/{projectId}/reports/{reportId}/export": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Export report snapshot as Excel (.xlsx), CSV (.csv), or PDF (.pdf)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "reportId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["xlsx", "csv", "pdf"], "default": "xlsx" } }
+        ],
+        "responses": {
+          "200": { "description": "Binary export stream" },
+          "400": { "description": "Unsupported export format" },
+          "404": { "description": "Report not found" }
+        }
+      }
+    }
+  }
+}
+
